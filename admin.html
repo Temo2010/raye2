@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NEAT Admin — Orders</title>
+  <style>
+    :root{--bg:#050505;--panel:#0b0b0b;--muted:#9c9c96;--text:#f7f7f2}
+    body{font-family:Inter,system-ui,Arial,sans-serif;background:var(--bg);color:var(--text);padding:20px;line-height:1.35}
+    #dashboard{max-width:1100px;margin:0 auto}
+    .order{border:1px solid rgba(255,255,255,0.06);padding:16px;margin-bottom:14px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);display:grid;grid-template-columns:1fr 220px;gap:12px;align-items:start}
+    .meta{color:var(--muted);font-size:0.95rem}
+    .header{display:flex;align-items:center;gap:12px;margin-bottom:18px;justify-content:space-between}
+    .brand-logo{height:64px;width:auto;display:inline-block}
+    h1{font-family:Playfair Display,serif;margin:0;font-size:1.6rem}
+    .stat{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:8px;padding:10px}
+    .order-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+    .order-row{display:flex;justify-content:space-between;margin:6px 0;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.02);gap:8px;flex-wrap:wrap}
+    .order-item{margin:6px 0}
+    .order-time{color:var(--muted);font-size:0.92rem}
+    .order-actions{margin-top:10px;display:flex;gap:8px;flex-direction:column}
+    .order .right {display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+    .email-btn,.status-btn{padding:10px 12px;border-radius:8px;border:0;background:#111;color:var(--text);cursor:pointer;text-align:center}
+    .email-btn:hover,.status-btn:hover{transform:translateY(-2px)}
+    .delete-btn{padding:10px 12px;border-radius:8px;border:0;background:#7f1d1d;color:#fff;cursor:pointer}
+    .delete-btn:hover{opacity:0.95}
+    .order-item strong{display:block}
+
+    /* Improve item layout */
+    .order .items-col{font-size:0.95rem;color:var(--text)}
+
+    @media (max-width: 900px){
+      .order{grid-template-columns:1fr 180px}
+      .header{gap:10px}
+      h1{font-size:1.4rem}
+    }
+
+    @media (max-width: 720px){
+      body{padding:12px}
+      .order{grid-template-columns:1fr;padding:12px}
+      .order .right{align-items:stretch}
+      .order-actions{flex-direction:row;justify-content:space-between}
+      .email-btn,.status-btn,.delete-btn{width:32%;padding:10px}
+      .stat{min-width:120px;padding:8px}
+      .brand-logo{height:56px}
+      /* mobile glass (frosted) effect */
+      .order{
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(255,255,255,0.06);
+        -webkit-backdrop-filter: blur(8px) saturate(1.05);
+        backdrop-filter: blur(8px) saturate(1.05);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      }
+      /* make inner blocks slightly transparent so glass shows through */
+      .order .items-col, .order .order-row, .order .order-header { background: transparent }
+    }
+  </style>
+</head>
+<body>
+  <header class="header"><img src="assets/image.png" alt="NEAT logo" class="brand-logo"><h1>Orders</h1></header>
+  <div id="dashboard">
+    <div id="stats" style="display:flex;gap:16px;margin-bottom:18px;flex-wrap:wrap">
+      <div class="stat" id="stat-count" style="padding:12px;border:1px solid rgba(255,255,255,0.06);min-width:160px">Orders: —</div>
+      <div class="stat" id="stat-revenue" style="padding:12px;border:1px solid rgba(255,255,255,0.06);min-width:160px">Revenue: —</div>
+      <div class="stat" id="stat-pending" style="padding:12px;border:1px solid rgba(255,255,255,0.06);min-width:160px">Pending: —</div>
+      <div class="stat" id="stat-completed" style="padding:12px;border:1px solid rgba(255,255,255,0.06);min-width:160px">Completed: —</div>
+    </div>
+    <div id="orders">Loading orders…</div>
+  </div>
+
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+  <script type="text/javascript">
+    if (window.emailjs) { try{ emailjs.init("rcRPx1oXUfHIiMTk1"); }catch(e){ console.warn('EmailJS init failed', e); } }
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, query, orderBy, updateDoc, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDC4cqLjNxwBDwb0EiBqhDamVxtZYENUQM",
+      authDomain: "eternalflows-ddddc.firebaseapp.com",
+      projectId: "eternalflows-ddddc",
+      storageBucket: "eternalflows-ddddc.firebasestorage.app",
+      messagingSenderId: "840591334851",
+      appId: "1:840591334851:web:f8296708e31c170b5ff176",
+      measurementId: "G-LQG2SGN5WM"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const ordersEl = document.getElementById('orders');
+    window.ordersMap = {};
+    function formatTimestamp(ts){
+      if(!ts) return '—';
+      if(typeof ts.toDate === 'function') return ts.toDate().toLocaleString();
+      if(ts.seconds) return new Date(ts.seconds * 1000).toLocaleString();
+      return new Date(ts).toLocaleString();
+    }
+
+    function money(n){ return Number(n||0).toLocaleString('en-EG',{style:'currency',currency:'EGP',minimumFractionDigits:0}); }
+
+    // helper to resolve common alternate property names used in different forms
+    function getField(obj, keys, fallback) {
+      for (let k of keys) {
+        if (obj && Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') return obj[k];
+      }
+      return fallback === undefined ? '' : fallback;
+    }
+
+    const q = query(collection(db,'orders'), orderBy('timestamp','desc'));
+    onSnapshot(q, (snapshot) => {
+      const orders = [];
+      snapshot.forEach(doc => orders.push({ id: doc.id, ...doc.data() }));
+      // update map for email sending
+      window.ordersMap = {};
+      orders.forEach(o => { window.ordersMap[o.id] = o; });
+
+      // Compute summary stats
+      const totalOrders = orders.length;
+      let totalRevenue = 0;
+      let pending = 0, completed = 0;
+      orders.forEach(o => {
+        const t = Number(o.total || 0);
+        totalRevenue += isFinite(t) ? t : 0;
+        const st = (o.status || '').toString().toLowerCase();
+        if(st === 'completed' || st === 'paid' || st === 'done') completed++; else pending++;
+      });
+
+      document.getElementById('stat-count').textContent = `Orders: ${totalOrders}`;
+      document.getElementById('stat-revenue').textContent = `Revenue: ${money(totalRevenue)}`;
+      document.getElementById('stat-pending').textContent = `Pending: ${pending}`;
+      document.getElementById('stat-completed').textContent = `Completed: ${completed}`;
+
+      // Render order list
+      if(orders.length === 0){
+        document.getElementById('orders').innerHTML = 'No orders yet.';
+        return;
+      }
+
+      const html = orders.map(o => {
+        const ts = formatTimestamp(o.timestamp);
+        const name = getField(o, ['name','customerName','customer','fullName'], '—');
+        const email = getField(o, ['email','customerEmail','customer_email','emailAddress'], '');
+        const customer = `${name}${email ? ' • ' + email : ''}`;
+        const address = getField(o, ['address','addressLine','delivery','customerAddress','shippingAddress'], '—');
+        const phone = getField(o, ['phone','customerPhone','customer_phone','tel'], '—');
+        const items = Array.isArray(o.items) ? o.items : (o.cart || []);
+        const itemsHtml = items.map(it => {
+          const title = it.title || it.name || it.product || 'Item';
+          const qty = it.qty || it.quantity || 1;
+          const price = (it.price || it.unitPrice || it.amount || 0);
+          const addons = it.addons || it.options || [];
+          const addonHtml = (Array.isArray(addons) && addons.length) ? `<div class="order-addons">${addons.map(a=>`<span>${a}</span>`).join(', ')}</div>` : '';
+          return `<div class="order-item"><strong>${title}</strong> x${qty} — ${money(price)} ${addonHtml}</div>`;
+        }).join('');
+
+        return `
+          <div class="order">
+            <div>
+              <div class="order-header">
+                <div><strong>Order</strong> #${o.id}</div>
+                <div class="order-time">${ts}</div>
+              </div>
+              <div class="order-row"><div><strong>Customer</strong></div><div>${customer}</div></div>
+              <div class="order-row"><div><strong>Phone</strong></div><div>${phone}</div></div>
+              <div class="order-row"><div><strong>Address</strong></div><div>${address}</div></div>
+              <div class="order-row"><div><strong>Items</strong></div><div class="items-col">${itemsHtml || '—'}</div></div>
+              <div class="order-row"><div><strong>Notes</strong></div><div>${o.notes || o.message || '—'}</div></div>
+              <div class="order-row"><div><strong>Status</strong></div><div>${o.status || '—'}</div></div>
+            </div>
+            <div class="right">
+              <div class="order-row total"><div><strong>Total</strong></div><div style="font-weight:700">${money(o.total)}</div></div>
+              <div class="order-actions">
+                <button class="email-btn" onclick="window.sendOrderEmail && window.sendOrderEmail('${o.id}')">Email Receipt</button>
+                <button class="status-btn" onclick="window.updateOrderStatus && window.updateOrderStatus('${o.id}','${(o.status||'').toString().toLowerCase().includes('completed') ? 'pending' : 'completed'}')">${(o.status||'').toString().toLowerCase().includes('completed') ? 'Mark Pending' : 'Mark Completed'}</button>
+                <button class="delete-btn" onclick="window.deleteOrder && window.deleteOrder('${o.id}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('orders').innerHTML = html;
+    });
+
+    // Expose email sender to global so the button can call it
+    window.sendOrderEmail = async function(orderId){
+      const o = window.ordersMap && window.ordersMap[orderId];
+      if(!o){ alert('Order not found'); return; }
+      const items = Array.isArray(o.items) ? o.items : (o.cart || []);
+      const itemsText = items.map(it => `${it.title||it.name||it.product||'Item'} x${it.qty||it.quantity||1} — ${money(it.price||it.unitPrice||it.amount||0)}`).join('\n');
+      const params = {
+        to_name: o.name || o.customerName || '',
+        to_email: o.email || o.customerEmail || '',
+        order_id: orderId,
+        order_time: formatTimestamp(o.timestamp),
+        order_total: o.total || 0,
+        order_items: itemsText,
+        notes: o.notes || o.message || ''
+      };
+
+      try{
+        if(!window.emailjs) throw new Error('EmailJS not loaded');
+        // Replace 'YOUR_SERVICE_ID' and 'YOUR_TEMPLATE_ID' with your EmailJS values
+        await emailjs.send('service_jsfpjmk','template_y2zqs1d', params);
+        alert('Email sent successfully');
+      }catch(err){
+        console.error('Email send error', err);
+        alert('Failed to send email: ' + (err.message || err));
+      }
+    }
+
+    // Update order status (completed / pending)
+    window.updateOrderStatus = async function(orderId, newStatus){
+      try{
+        const d = doc(db, 'orders', orderId);
+        await updateDoc(d, { status: newStatus });
+        alert('Order status updated');
+      }catch(err){ console.error('Update status error', err); alert('Failed to update status: '+(err.message||err)); }
+    }
+
+    // Delete order with confirmation
+    window.deleteOrder = async function(orderId){
+      if(!confirm('Delete order ' + orderId + '? This action cannot be undone.')) return;
+      try{
+        const d = doc(db, 'orders', orderId);
+        await deleteDoc(d);
+        alert('Order deleted');
+      }catch(err){ console.error('Delete error', err); alert('Failed to delete order: '+(err.message||err)); }
+    }
+
+  </script>
+</body>
+</html>

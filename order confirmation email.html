@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta charset="UTF-8">
+<title>Order Placed – ETERNAL</title>
+
+<style>
+        body{
+                margin:0;
+                padding:40px;
+                background:#f5f5f5;
+                font-family: "Courier New", monospace;
+        }
+
+        .card{
+                max-width:700px;
+                margin:auto;
+                background:#fff;
+                padding:60px;
+                border-radius:8px;
+                box-shadow:0 15px 35px rgba(0,0,0,.08);
+                text-align:center;
+        }
+
+        .brand{
+                font-size:26px;
+                letter-spacing:4px;
+                margin-bottom:40px;
+        }
+
+        .check{
+                font-size:60px;
+                margin-bottom:20px;
+        }
+
+        .title{
+                font-size:24px;
+                margin-bottom:15px;
+        }
+
+        .text{
+                font-size:16px;
+                color:#555;
+                line-height:1.8;
+        }
+
+        .eta{
+                margin-top:30px;
+                font-size:18px;
+                font-weight:bold;
+        }
+
+        .footer{
+                margin-top:50px;
+                font-size:14px;
+                color:#777;
+        }
+</style>
+</head>
+
+<body>
+
+<div class="card">
+        <div class="brand">NEAT<BR></BR>AS NEAT AS POSSIBLE</div>
+  
+        <div class="check">✔</div>
+
+        <div class="title">Order Placed Successfully</div>
+
+        <div class="text">
+                Thank you for your order. We’ve received it and our team is already preparing everything with care.
+        </div>
+
+        <div class="eta">
+                Estimated delivery: 3–7 days
+        </div>
+
+        <div class="footer">
+                We truly appreciate your trust in Neat.
+        </div>
+</div>
+
+<!-- 🔥 FIREBASE CHECK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// Firebase config (same as main site)
+const firebaseConfig = {
+    apiKey: "AIzaSyDC4cqLjNxwBDwb0EiBqhDamVxtZYENUQM",
+    authDomain: "eternalflows-ddddc.firebaseapp.com",
+    projectId: "eternalflows-ddddc",
+    storageBucket: "eternalflows-ddddc.firebasestorage.app",
+    messagingSenderId: "840591334851",
+    appId: "1:840591334851:web:f8296708e31c170b5ff176",
+    measurementId: "G-LQG2SGN5WM"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// 🔐 EMAIL TO VERIFY ORDER
+const EMAIL_TO_MATCH = "temo";
+
+// Confirm recent order exists for this email and optionally update UI
+async function confirmOrder() {
+        const q = query(
+                collection(db, "orders"),
+                where("email", "==", EMAIL_TO_MATCH),
+                orderBy("timestamp", "desc"),
+                limit(1)
+        );
+
+        try{
+            const snap = await getDocs(q);
+            if (snap.empty) {
+                    // keep default message
+                    return;
+            }
+            const doc = snap.docs[0];
+            const data = doc.data();
+            // show a small confirmation tweak if you want
+            document.querySelector('.title').textContent = 'Order Placed — #' + doc.id;
+            document.querySelector('.text').textContent = `We've received your order (${new Date((data.timestamp && data.timestamp.seconds) ? data.timestamp.seconds * 1000 : Date.now()).toLocaleString()}). Total: $${(data.total || 0).toFixed(2)}.`;
+            document.querySelector('.eta').textContent = 'Estimated delivery: 3–7 days';
+        }catch(err){ console.warn('Order confirm error', err); }
+}
+
+// Run check
+confirmOrder();
+</script>
+
+</body>
+</html>
